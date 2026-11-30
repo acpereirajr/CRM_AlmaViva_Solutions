@@ -10,7 +10,7 @@ CRM da área Comercial. Os gerentes cadastram oportunidades e clientes, e a dire
 
 Para quem vai desenvolver ou dar manutenção, comece pela pasta [`docs/`](docs/):
 
-- [`CRM_Almaviva_Pacote_Desenvolvimento.pdf`](docs/CRM_Almaviva_Pacote_Desenvolvimento.pdf): o que entregar ao time, estimativa de esforço, arquitetura, modelo de dados, perfis e RLS, integrações, implantação, 24 histórias de usuário com critérios de aceite e checklist de infraestrutura.
+- [`CRM_Almaviva_Pacote_Desenvolvimento.pdf`](docs/CRM_Almaviva_Pacote_Desenvolvimento.pdf): o que entregar ao time, estimativa de esforço em horas (com IA apoiando os desenvolvedores), arquitetura, modelo de dados, perfis e RLS, integrações, implantação, 24 histórias de usuário com critérios de aceite e checklist de infraestrutura.
 - [`CRM_Almaviva_Regras_de_Negocio.pdf`](docs/CRM_Almaviva_Regras_de_Negocio.pdf) (e [`.docx`](docs/CRM_Almaviva_Regras_de_Negocio.docx)): fonte da verdade das regras de negócio. Se este README e as regras divergirem, valem as regras.
 - [`CRM_Almaviva_Manual_dos_Gerentes.pdf`](docs/CRM_Almaviva_Manual_dos_Gerentes.pdf): uso esperado pelo usuário final, base para os testes de aceite.
 
