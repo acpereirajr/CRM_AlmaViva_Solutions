@@ -47,7 +47,7 @@ const LISTAS_PADRAO={
   origem:[{v:'Fabricante'},{v:'Edital Publicado'},{v:'Gerente de Conta',det:'gerente'},{v:'Diretor',det:'diretor'},{v:'Evento X'},{v:'Evento Y'}]};
 const listaItens=id=>(S.listas&&S.listas[id])||LISTAS_PADRAO[id].map(v=>typeof v==='string'?{v,ativo:true}:{ativo:true,...v});
 // Origem da oportunidade: algumas origens pedem um detalhe (qual gerente, qual diretor...). Configurável em Listas de opções.
-const DET_ORIGEM={gerente:'Qual gerente indicou',diretor:'Qual diretor indicou'};
+const DET_ORIGEM={gerente:'Qual gerente comercial indicou',diretor:'Qual diretor indicou'};
 // só Gerente de Conta (qual gerente) e Diretor (qual diretor) pedem o segundo campo
 const origemDet=v=>{const d=(listaItens('origem').find(i=>i.v===v)||{}).det;return DET_ORIGEM[d]?d:'';};
 const origemTxt=o=>o.origemOpp?o.origemOpp+(o.origemDet?' · '+o.origemDet:''):'';
