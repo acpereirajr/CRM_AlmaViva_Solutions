@@ -6,12 +6,22 @@ CRM da área Comercial. Os gerentes cadastram oportunidades e clientes, e a dire
 - **Banco, login e permissões:** Supabase (Postgres + Auth + Row Level Security).
 - **De onde vêm os dados:** oportunidades e metas são registradas **só no CRM** (a planilha de oportunidades e o Lotus Notes deixam de ser usados). A única planilha que continua entrando é a de **faturamento** (aba Consolidado), carregada pela tela *Faturamento > Carregar planilha de faturamento*, para compor o realizado contra as metas.
 
+## Documentação
+
+Para quem vai desenvolver ou dar manutenção, comece pela pasta [`docs/`](docs/):
+
+- [`CRM_Almaviva_Pacote_Desenvolvimento.pdf`](docs/CRM_Almaviva_Pacote_Desenvolvimento.pdf): o que entregar ao time, estimativa de esforço, arquitetura, modelo de dados, perfis e RLS, integrações, implantação, 24 histórias de usuário com critérios de aceite e checklist de infraestrutura.
+- [`CRM_Almaviva_Regras_de_Negocio.pdf`](docs/CRM_Almaviva_Regras_de_Negocio.pdf) (e [`.docx`](docs/CRM_Almaviva_Regras_de_Negocio.docx)): fonte da verdade das regras de negócio. Se este README e as regras divergirem, valem as regras.
+- [`CRM_Almaviva_Manual_dos_Gerentes.pdf`](docs/CRM_Almaviva_Manual_dos_Gerentes.pdf): uso esperado pelo usuário final, base para os testes de aceite.
+
+Os PDFs são gerados a partir dos documentos vivos no Claude Docs. Ao mudar banco, permissões ou telas, atualize os documentos e gere os PDFs de novo.
+
 ## Acessos
 
 Cada usuário tem um **tipo** (Administrador, Diretor, Gerente ou outro criado na tela). O tipo define:
 
 - **Carteira que enxerga:** só a própria (o painel fica travado no gerente vinculado), os gerentes das suas áreas, ou todos.
-- **Permissões:** quais telas vê (Painel, Oportunidades, Clientes, Faturamento, Configurações) e o que pode fazer (cadastrar e editar oportunidades, editar clientes, alterar o Running previsto).
+- **Permissões:** quais telas vê (Painel, Oportunidades, Clientes, Faturamento, Relatórios, Reunião de forecast, Configurações) e o que pode fazer (cadastrar e editar oportunidades, editar clientes, alterar o Running previsto, registrar ações, carregar a planilha de faturamento).
 
 No cadastro de cada usuário dá para abrir **exceções**: outra carteira, ou uma permissão liberada ou bloqueada só para ele. Tudo isso fica em *Configurações > Usuários e acessos*, que só quem tem a permissão Configurações vê. O Administrador nunca perde o acesso às Configurações.
 
@@ -43,13 +53,19 @@ Padrão: o gerente vê só a própria carteira; o diretor escolhe uma ou várias
 - **Login de team members:** novo tipo de usuário *Team member*, com a carteira *Só as oportunidades em que é team member*. Em *Usuários e acessos*, o usuário é ligado a um nome da lista de team members e passa a ver só as oportunidades em que esse nome foi marcado (por padrão só a tela Oportunidades, sem editar). Qualquer usuário ligado a um team member também vê, além da própria carteira, as oportunidades em que foi marcado. No banco, `ve_opp(gerente, team_members)` alimenta as regras de leitura e edição das oportunidades, do histórico e dos anexos.
 - Renomear uma origem, um fabricante, um tipo de revenda ou um team member em *Listas de opções* atualiza as oportunidades que usavam o nome antigo.
 
+## Valores, metas por ano e celular
+
+- **Valores na tela:** abreviados e sem centavos, com K (mil), M (milhão) e B (bilhão), por exemplo R$ 850K, R$ 12,5M, R$ 1,2B. Abaixo de 10 aparecem até 2 casas decimais, abaixo de 100 uma casa e, daí para cima, nenhuma. Os campos de digitação (oportunidade, metas, running) mostram o valor exato com máscara de moeda (R$ 1.234.567,89), e as planilhas exportadas também levam o valor exato.
+- **Metas por ano:** o ano do painel define o ano das metas, do faturamento e dos clientes. Em *Configurações > Metas* dá para cadastrar um ano novo e copiar as metas do ano anterior. A meta de 2026 vale de 01/01 a 31/12/2026. A meta do diretor não é digitada: é a soma das metas dos gerentes da equipe dele.
+- **Celular:** as telas cabem na largura do celular, e as tabelas de dados viram cartões.
+
 ## Configurações (aba do app)
 
 Só quem tem a permissão Configurações vê e altera esta aba (por padrão, só o Administrador).
 
 - **Etapas das oportunidades:** nome, ordem, tipo (Em aberto, Ganha, Perdida), probabilidade padrão e se está ativa. "Em aberto" entra no forecast, a única etapa "Ganha" entra no pipeline ganho. Uma etapa em uso não pode ser renomeada nem excluída, só desativada.
 - **Gerentes de negócios:** e-mail, área, território, meta do ano e situação. Gerentes inativos saem da seleção do painel e dos formulários.
-- **Metas:** período e meta de cada gerente para o ano escolhido no painel.
+- **Metas:** período e meta de cada gerente por ano, com cadastro de ano novo e cópia do ano anterior; a meta de cada diretor aparece calculada (soma da equipe).
 - **Pré-vendas:** nome e e-mail de quem pode receber oportunidades enviadas pelo CRM.
 - **Forecast e riscos:** cobertura alvo, probabilidades da categoria sugerida e limites dos selos de risco.
 - **Listas de opções:** valores de cada campo de seleção (área de negócio, fabricante, parceiro, tipo de revenda, origem, segmento do cliente, área e território do gerente). Cada opção pode ser incluída, editada, reordenada, desativada ou, se não estiver em uso, excluída. Opções desativadas somem dos formulários, mas continuam nos registros antigos.
@@ -102,5 +118,7 @@ npm run build    # checa tipos e gera dist/
 
 ## Próximos passos
 
-- "O que mudou desde a última atualização", usando a tabela `oportunidades_historico`, que já registra cada mudança de etapa.
 - Separar `src/app.ts`, que veio do protótipo, em módulos tipados por tela.
+- Testes automatizados das regras de RLS por tipo de usuário (gerente, diretor, admin, team member).
+- Login corporativo (Microsoft Entra ID), se a TI decidir pela primeira versão.
+- Pontos em aberto e estimativa de esforço: ver o pacote em `docs/`.
