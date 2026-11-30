@@ -180,7 +180,7 @@
 
   <!-- FATURAMENTO -->
   <section class="view" id="v-faturamento" hidden style="margin-top:22px">
-    <div class="sec-head" style="margin:0"><h2>Faturamento</h2><span class="sub">Lançamentos da aba Consolidado atribuídos aos gerentes selecionados no painel.</span></div>
+    <div class="sec-head" style="margin:0;display:flex;gap:12px;flex-wrap:wrap;align-items:end;justify-content:space-between"><div><h2>Faturamento</h2><span class="sub">Notas fiscais da planilha de faturamento (aba Consolidado), do ano da visão, atribuídas aos gerentes selecionados no painel. É a única planilha carregada no CRM: oportunidades e metas são registradas aqui mesmo.</span></div><button class="blue" id="btnCargaFat" hidden>Carregar planilha de faturamento</button><input type="file" id="fatArq" accept=".xlsx,.xlsm,.xls" hidden></div>
     <div class="card"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
       <label class="field"><span>Busca</span><input type="search" id="fq" placeholder="Cliente, projeto, contrato, NF"></label>
       <label class="field"><span>Período</span><select id="fper"></select></label>
@@ -206,7 +206,7 @@
       <div class="scroll"><table id="fDet"></table></div>
       <div class="pager"><span id="fPgInfo"></span><span class="toolbar"><button id="fPrev">Anterior</button><button id="fNext">Próxima</button></span></div>
     </div>
-    <p class="note" style="text-align:right">Fonte: FATURAMENTOS_2026.xlsx, aba Consolidado. Lançamentos cancelados e sem valor ficam de fora.</p>
+    <p class="note" style="text-align:right" id="fatFonte">Fonte: FATURAMENTOS_2026.xlsx, aba Consolidado (carga inicial). Lançamentos cancelados e sem valor ficam de fora.</p>
   </section>
   <!-- RELATÓRIOS -->
   <section class="view" id="v-relatorios" hidden style="margin-top:22px">

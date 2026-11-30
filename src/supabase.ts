@@ -73,6 +73,16 @@ export const api = {
   async oportunidades() { return (await todos('oportunidades', '*', 'numero')).map(oppFromDb); },
   async clientes() { return (await todos('clientes', '*', 'nome')).map(cliFromDb); },
   async faturamento() { return (await todos('faturamento', 'mes,gerente,cliente,cliente_id,projeto,tipo,tecnologia,bu,territorio,contrato,nf,status,valor', 'id')).map(fatFromDb); },
+  // Carga da planilha de faturamento (substitui só os anos que vêm na planilha). Ver migração 20261130000000.
+  async carregarFaturamento(linhas: any[], clientes: any[], arquivo: string, ignoradas: any) {
+    const { data, error } = await sb.rpc('carregar_faturamento', { p_linhas: linhas, p_clientes: clientes, p_arquivo: arquivo, p_ignoradas: ignoradas || {} });
+    if (error) throw error; return data;
+  },
+  async ultimaCargaFat() {
+    const { data, error } = await sb.from('cargas_faturamento').select('arquivo,anos,linhas,total,carregado_em,carregado_por_nome').order('id', { ascending: false }).limit(1);
+    if (error) throw error; const r: any = (data || [])[0]; if (!r) return null;
+    return { arquivo: r.arquivo, anos: r.anos || [], linhas: r.linhas, total: Number(r.total), carregadoEm: r.carregado_em, carregadoPor: r.carregado_por_nome || '' };
+  },
   async metas(ano: number) {
     const { data, error } = await sb.from('metas').select('gerente,valor').eq('ano', ano); if (error) throw error;
     return Object.fromEntries((data || []).map((m: any) => [m.gerente, Number(m.valor)]));
@@ -289,6 +299,7 @@ export const api = {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'etapas' }, () => fn('etapas'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gerentes' }, () => fn('gerentes'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'metas' }, () => fn('metas'))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cargas_faturamento' }, () => fn('cargas_faturamento'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'opcoes' }, () => fn('opcoes'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'parametros' }, () => fn('parametros'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'fotos_pipeline' }, () => fn('fotos_pipeline'))

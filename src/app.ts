@@ -2,6 +2,7 @@
 // Lógica das telas (painel, oportunidades, clientes, faturamento, configurações).
 // Portado do protótipo; ver README > Próximos passos para a migração a componentes tipados.
 import { api, type Perfil } from './supabase';
+import { lerPlanilhaFaturamento } from './faturamento-planilha.js';
 
 export function iniciarApp(perfil: Perfil, userId: string){
 
@@ -72,13 +73,14 @@ const PERMS=[
   {k:'configurar',l:'Acessar Configurações (tudo, inclusive usuários)',g:'Telas'},
   {k:'criar_oportunidades',l:'Cadastrar oportunidades',g:'Ações'},{k:'editar_oportunidades',l:'Editar oportunidades',g:'Ações'},
   {k:'editar_clientes',l:'Cadastrar e editar clientes',g:'Ações'},{k:'editar_running',l:'Alterar o Running previsto',g:'Ações'},
-  {k:'registrar_acoes',l:'Registrar ações na Reunião de forecast',g:'Ações'}];
+  {k:'registrar_acoes',l:'Registrar ações na Reunião de forecast',g:'Ações'},
+  {k:'carregar_faturamento',l:'Carregar a planilha de faturamento',g:'Ações'}];
 const ESCOPOS={proprio:'Só a própria carteira',area:'Gerentes das suas áreas',todos:'Todos os gerentes',marcadas:'Só as oportunidades em que é team member'};
 const TUDO=Object.fromEntries(PERMS.map(x=>[x.k,true]));
 const PAPEIS_PADRAO={
   admin:{nome:'Administrador',escopo:'todos',permissoes:{...TUDO}},
-  diretor:{nome:'Diretor',escopo:'todos',permissoes:{...TUDO,configurar:false}},
-  gerente:{nome:'Gerente',escopo:'proprio',permissoes:{...TUDO,configurar:false,ver_reuniao:false,registrar_acoes:false}},
+  diretor:{nome:'Diretor',escopo:'todos',permissoes:{...TUDO,configurar:false,carregar_faturamento:false}},
+  gerente:{nome:'Gerente',escopo:'proprio',permissoes:{...TUDO,configurar:false,ver_reuniao:false,registrar_acoes:false,carregar_faturamento:false}},
   team:{nome:'Team member',escopo:'marcadas',permissoes:{ver_oportunidades:true}}};
 const TODAS_VIEWS=['painel','oportunidades','clientes','faturamento','relatorios','reuniao','config'];
 let VIEWS=[...TODAS_VIEWS], ACESSO={escopo:'todos',permissoes:{...TUDO},gerente:null,areas:[]}, GER_FIXO=null, ADMIN=false;
@@ -478,24 +480,25 @@ function renderOpps(){
 
 /* ================= clientes ================= */
 function cliStats(id){const o=S.opps.filter(x=>x.clienteId===id);
-  return {fat:sum(S.fat.filter(r=>r.clienteId===id),r=>r.valor),pip:sum(o.filter(x=>OPEN.has(x.status)),x=>x.valorTotal),n:o.length};}
+  return {fat:sum(S.fat.filter(r=>r.clienteId===id&&r.mes.startsWith(S.ano)),r=>r.valor),pip:sum(o.filter(x=>OPEN.has(x.status)),x=>x.valorTotal),n:o.length};}
 function renderClientes(){
   const g=$('#fGerC').value,q=$('#qCli').value.trim().toLowerCase();
   let a=S.clientes.filter(c=>!g||c.gerente===g||S.opps.some(o=>o.clienteId===c.id&&o.gerente===g));
   if(q)a=a.filter(c=>c.nome.toLowerCase().includes(q)||(c.siglasFaturamento||[]).join(' ').toLowerCase().includes(q));
   const rows=a.map(c=>({c,...cliStats(c.id)})).sort((x,y)=>y.fat-x.fat||y.pip-x.pip||x.c.nome.localeCompare(y.c.nome,'pt'));
   $('#cliCount').textContent=`${rows.length} clientes`;
-  $('#tbCli').innerHTML=`<thead><tr><th>Cliente</th><th>Gerente da conta</th><th>Segmento</th><th class="r">Faturado 2026</th><th class="r">Pipeline aberto</th><th class="r">Oportunidades</th></tr></thead><tbody>`+
+  $('#tbCli').innerHTML=`<thead><tr><th>Cliente</th><th>Gerente da conta</th><th>Segmento</th><th class="r">Faturado ${esc(S.ano)}</th><th class="r">Pipeline aberto</th><th class="r">Oportunidades</th></tr></thead><tbody>`+
     rows.map(r=>`<tr class="click" data-cli="${esc(r.c.id)}"><td class="w"><b>${esc(r.c.nome)}</b></td><td>${esc(r.c.gerente)}</td><td>${esc(r.c.segmento)}</td><td class="r">${esc(M(r.fat))}</td><td class="r">${esc(M(r.pip))}</td><td class="r">${r.n}</td></tr>`).join('')+'</tbody>';
 }
 
 /* ================= faturamento ================= */
 function fRows(){const f=S.f,q=f.q.toLowerCase();
-  return selFat().filter(r=>(!f.per||(f.per.startsWith('Q')?quarter(r.mes+'-01')===+f.per[1]-1:r.mes===f.per))&&(!f.ger||r.gerente===f.ger)&&(!f.cli||r.cliente===f.cli)&&(!f.tec||r.tecnologia===f.tec)&&(!f.tip||r.tipo===f.tip)&&(!f.bu||r.bu===f.bu)&&(!f.ter||r.territorio===f.ter)&&(!f.st||r.status===f.st)
+  return selFat().filter(r=>r.mes.startsWith(S.ano)).filter(r=>(!f.per||(f.per.startsWith('Q')?quarter(r.mes+'-01')===+f.per[1]-1:r.mes===f.per))&&(!f.ger||r.gerente===f.ger)&&(!f.cli||r.cliente===f.cli)&&(!f.tec||r.tecnologia===f.tec)&&(!f.tip||r.tipo===f.tip)&&(!f.bu||r.bu===f.bu)&&(!f.ter||r.territorio===f.ter)&&(!f.st||r.status===f.st)
     &&(!q||[r.cliente,r.projeto,r.contrato,r.nf].join(' ').toLowerCase().includes(q)));}
 function renderFat(){
-  const base=selFat(), f=S.f;
-  const per=[['','Ano completo'],['Q1','1º trimestre'],['Q2','2º trimestre'],['Q3','3º trimestre'],['Q4','4º trimestre'],...MES.map((m,i)=>[`2026-${String(i+1).padStart(2,'0')}`,MESL[i]])];
+  const base=selFat().filter(r=>r.mes.startsWith(S.ano)), f=S.f;
+  renderFatFonte();
+  const per=[['','Ano completo'],['Q1','1º trimestre'],['Q2','2º trimestre'],['Q3','3º trimestre'],['Q4','4º trimestre'],...MES.map((m,i)=>[`${S.ano}-${String(i+1).padStart(2,'0')}`,MESL[i]])];
   $('#fper').innerHTML=per.map(([v,l])=>`<option value="${v}" ${v===f.per?'selected':''}>${esc(l)}</option>`).join('');
   const sel=(id,key,list,all)=>{$(id).innerHTML=opts(list,f[key],all);};
   sel('#fger','ger',uniq(base.map(r=>r.gerente)),'Todos');sel('#fcli','cli',uniq(base.map(r=>r.cliente)),'Todos');sel('#ftec','tec',uniq(base.map(r=>r.tecnologia)),'Todas');
@@ -505,12 +508,12 @@ function renderFat(){
   const clis=uniq(R.map(r=>r.cliente)), projs=uniq(R.map(r=>r.projeto));
   $('#fKpis').innerHTML=[['Faturamento',M(tot),`${nf(R.length)} lançamentos no recorte`,'var(--c1)'],['Notas emitidas',M(sum(em,r=>r.valor)),`${nf(nfs.size)} notas emitidas`,'var(--c1)'],['Ticket médio',R.length?M(tot/R.length):'—','considera lançamentos com valor','var(--c2)'],['Clientes ativos',nf(clis.length),'clientes com faturamento','var(--purple)'],['Projetos',nf(projs.length),'projetos no recorte','var(--navy)']]
     .map(([l,v,s,c])=>`<div class="kpi lb" style="border-left-color:${c}"><span class="l">${l}</span><span class="v num">${esc(v)}</span><span class="s">${esc(s)}</span></div>`).join('');
-  vbars($('#fMes'),MES.map((m,i)=>({l:m,v:sum(R.filter(r=>r.mes===`2026-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{label:'Faturamento mensal'});
+  vbars($('#fMes'),MES.map((m,i)=>({l:m,v:sum(R.filter(r=>r.mes===`${S.ano}-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{label:'Faturamento mensal'});
   const grp=k=>{const m={};R.forEach(r=>{const x=r[k]||'Não informado';m[x]=(m[x]||0)+r.valor;});return Object.entries(m).sort((a,c)=>c[1]-a[1]).map(([l,v])=>({l,v}));};
   const gc=grp('cliente'),gt=grp('tecnologia'),gb=grp('bu');
   hbars($('#fCliBars'),gc.slice(0,8));donut($('#fTec'),gt);hbars($('#fBu'),gb.slice(0,8));
-  const byM=MES.map((m,i)=>sum(R.filter(r=>r.mes===`2026-${String(i+1).padStart(2,'0')}`),r=>r.valor)); const pk=byM.indexOf(Math.max(...byM));
-  const pkR=R.filter(r=>r.mes===`2026-${String(pk+1).padStart(2,'0')}`); const semSt=sum(pkR.filter(r=>r.status!=='Emitida'),r=>r.valor);
+  const byM=MES.map((m,i)=>sum(R.filter(r=>r.mes===`${S.ano}-${String(i+1).padStart(2,'0')}`),r=>r.valor)); const pk=byM.indexOf(Math.max(...byM));
+  const pkR=R.filter(r=>r.mes===`${S.ano}-${String(pk+1).padStart(2,'0')}`); const semSt=sum(pkR.filter(r=>r.status!=='Emitida'),r=>r.valor);
   $('#fRead').innerHTML=[[`Concentração por cliente`,gc[0]?`${gc[0].l} representa ${pct(gc[0].v,tot)} do faturamento selecionado.`:'Sem lançamentos.'],
     ['Principal tecnologia',gt[0]?`${gt[0].l} soma ${M(gt[0].v)} no recorte.`:'Sem lançamentos.'],
     [`Pico em ${MES[pk]}`,tot?`${M(byM[pk])} no mês. ${pct(byM[pk]-semSt,byM[pk])} do valor está como emitido${semSt?`, e ${M(semSt)} está sem status preenchido`:''}.`:'Sem lançamentos.']]
@@ -637,7 +640,7 @@ function metaTot(){const ins=[...document.querySelectorAll('[data-meta]')];$('#m
     ks.map(d=>`<tr><td><b>${esc(d)}</b>${d==='Sem diretor'&&g[d].v?' <span class="note">(ligue estes gerentes a um diretor)</span>':''}</td><td class="r">${nf(g[d].n)}</td><td class="r">${nf(g[d].c)}</td><td class="r"><b>${esc(brl(g[d].v))}</b></td></tr>`).join('')||'<tr><td colspan="4" class="note">Nenhum gerente ativo.</td></tr>'}</tbody></table></div>`;
   }
 /* ---- metas por ano: qualquer quantidade de anos; o ano das metas é o mesmo ano da visão ---- */
-function anosLista(){return uniq(['2026','2027',...(S.anosMetas||[]),...(S.anosExtra||[]),S.ano]).filter(Boolean).sort();}
+function anosLista(){return uniq(['2026','2027',...(S.anosFat||[]),...(S.anosMetas||[]),...(S.anosExtra||[]),S.ano]).filter(Boolean).sort();}
 function encherAnos(){const a=anosLista();['#fAno','#m_ano'].forEach(id=>{const e=$(id);if(e)e.innerHTML=opts(a,S.ano);});}
 function mudarAno(a){S.ano=String(a);S.metaDirty=false;S.rel.det=null;encherAnos();recarregar('metas');renderAll();}
 const metasDoAno=a=>api.metasDetalhe(+a);
@@ -1460,12 +1463,12 @@ function cliDetail(id){
   const o=S.opps.filter(x=>x.clienteId===id).sort((a,b)=>(b.fechamento||'').localeCompare(a.fechamento||''));
   const f=S.fat.filter(r=>r.clienteId===id),s=cliStats(id);
   openDrawer(`<div class="card-head" style="margin:0"><h2 style="font-size:22px">${esc(c.nome)}</h2><button class="ghost" data-close>Fechar</button></div>
-    <dl class="facts"><dt>Gerente da conta</dt><dd>${esc(c.gerente||'—')}</dd><dt>Segmento</dt><dd>${esc(c.segmento||'—')}</dd><dt>Faturado 2026</dt><dd>${esc(brl(s.fat))}</dd><dt>Pipeline aberto</dt><dd>${esc(brl(s.pip))}</dd><dt>No faturamento como</dt><dd>${esc((c.siglasFaturamento||[]).join(', ')||'—')}</dd></dl>
+    <dl class="facts"><dt>Gerente da conta</dt><dd>${esc(c.gerente||'—')}</dd><dt>Segmento</dt><dd>${esc(c.segmento||'—')}</dd><dt>Faturado ${esc(S.ano)}</dt><dd>${esc(brl(s.fat))}</dd><dt>Pipeline aberto</dt><dd>${esc(brl(s.pip))}</dd><dt>No faturamento como</dt><dd>${esc((c.siglasFaturamento||[]).join(', ')||'—')}</dd></dl>
     <div class="actions" style="justify-content:flex-start">${S.clientes.find(x=>x.id===id)?'<button id="btnEdCli">Editar cliente</button>':''}<button class="blue" id="btnOppCli">Nova oportunidade</button></div>
     ${s.fat?'<div><h3>Faturamento por mês</h3><div id="chCli"></div></div>':''}
     <div><h3>Oportunidades (${o.length})</h3><div class="scroll"><table><thead><tr><th>Nº</th><th>Oportunidade</th><th>Etapa</th><th class="r">Valor</th><th>Fech.</th></tr></thead><tbody>
     ${o.map(x=>`<tr class="click" data-opp="${esc(x.id)}"><td>${esc(x.numero)}</td><td class="w">${esc(x.titulo)}</td><td>${tagSt(x.status)}</td><td class="r">${esc(M(x.valorTotal))}</td><td>${esc(fmtD(x.fechamento))}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhuma oportunidade cadastrada.</td></tr>'}</tbody></table></div></div>`,d=>{
-      if(s.fat)vbars(d.querySelector('#chCli'),MES.slice(0,11).map((m,i)=>({l:m,v:sum(f.filter(r=>r.mes===`2026-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{h:210,label:'Faturamento do cliente'});
+      if(s.fat)vbars(d.querySelector('#chCli'),MES.slice(0,11).map((m,i)=>({l:m,v:sum(f.filter(r=>r.mes===`${S.ano}-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{h:210,label:'Faturamento do cliente'});
       d.querySelector('#btnEdCli')?.addEventListener('click',()=>cliForm(S.clientes.find(x=>x.id===id)));
       d.querySelector('#btnOppCli').addEventListener('click',()=>oppForm(null,c.nome));});
 }
@@ -1473,10 +1476,52 @@ document.addEventListener('click',e=>{const r=e.target.closest('[data-opp],[data
   if(r.dataset.opp){const o=S.opps.find(x=>x.id===r.dataset.opp);o&&oppForm(o);}else if(r.dataset.cli)cliDetail(r.dataset.cli);});
 $('#btnNovaOpp').addEventListener('click',()=>oppForm(null));$('#btnNovoCli').addEventListener('click',()=>cliForm(null));
 
+
+const podeCarregarFat=()=>pode('carregar_faturamento');
+async function libXLSX(){const m:any=await import('xlsx');return m.read?m:m.default;}
+async function gravarFat(r,arquivo,novosC){await api.carregarFaturamento(r.linhas,r.clientes,arquivo,r.ignoradas);await recarregar('cargas_faturamento');}
+
+/* ================= carga da planilha de faturamento =================
+   Única planilha que entra no CRM: oportunidades e metas são registradas no próprio CRM.
+   Substitui só os anos que vêm na planilha; os outros anos continuam como estão. */
+const anosDoFat=()=>{S.anosFat=uniq(S.fat.map(r=>String(r.mes||'').slice(0,4)).filter(Boolean));};
+function renderFatFonte(){const i=S.fatInfo,el=$('#fatFonte');if(!el)return;
+  el.textContent=i?`Fonte: ${i.arquivo||'planilha de faturamento'} (aba Consolidado), carregada em ${fmtDH(i.carregadoEm)}${i.carregadoPor?' por '+i.carregadoPor:''}; anos ${(i.anos||[]).join(', ')}. Lançamentos cancelados e sem valor ficam de fora.`
+    :'Fonte: FATURAMENTOS_2026.xlsx, aba Consolidado (carga inicial). Lançamentos cancelados e sem valor ficam de fora.';
+  $('#btnCargaFat').hidden=!podeCarregarFat();}
+$('#btnCargaFat').addEventListener('click',()=>{if(podeCarregarFat())$('#fatArq').click();});
+$('#fatArq').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  let r;try{toast('Lendo a planilha…');const X=await libXLSX();const wb=X.read(await f.arrayBuffer(),{cellDates:true});r=lerPlanilhaFaturamento(X,wb);}
+  catch(err){toast('Não foi possível ler a planilha: '+(err&&err.message||err));return;}
+  previaFat(r,f.name);});
+function previaFat(r,arquivo){
+  if(!r.linhas.length){toast('A aba Consolidado não tem lançamentos com valor.');return;}
+  const atual=S.fat.filter(x=>r.anos.includes(String(x.mes).slice(0,4))),outros=uniq(S.fat.map(x=>String(x.mes).slice(0,4))).filter(a=>!r.anos.includes(a)).sort();
+  const cad=new Set([...S.gerCad.map(g=>g.nome),...Object.keys(S.metas||{})]);
+  const semCad=uniq(r.linhas.map(l=>l.gerente)).filter(g=>!cad.has(g)&&!['Sem gerente','Parcerias'].includes(g)).sort();
+  const ids=new Set(S.clientes.map(c=>c.id)),novosC=r.clientes.filter(c=>!ids.has(c.id));
+  const meses=uniq(r.linhas.map(l=>l.mes)).sort(),mesL=m=>MES[+m.slice(5)-1]+'/'+m.slice(0,4);
+  const ig=r.ignoradas||{};
+  openDrawer(`<div class="card-head" style="margin:0"><h2 style="font-size:22px">Carregar faturamento</h2><button class="ghost" data-close>Fechar</button></div>
+    <p class="note" style="margin:0 0 12px">Confira antes de gravar. Os lançamentos de ${esc(r.anos.join(', '))} que estão no CRM serão <b>substituídos</b> pelos da planilha.${outros.length?` Os outros anos (${esc(outros.join(', '))}) continuam como estão.`:''}</p>
+    <dl class="facts"><dt>Arquivo</dt><dd>${esc(arquivo)}</dd><dt>Lançamentos</dt><dd>${nf(r.linhas.length)}</dd><dt>Total faturado</dt><dd>${esc(brl(r.total))}</dd>
+      <dt>Meses</dt><dd>${esc(mesL(meses[0]))} a ${esc(mesL(meses[meses.length-1]))}</dd><dt>Ficaram de fora</dt><dd>${nf(ig.canceladas||0)} canceladas, ${nf(ig.semValor||0)} sem valor${ig.semMes?`, ${nf(ig.semMes)} sem mês`:''}</dd></dl>
+    <div class="scroll" style="margin-top:12px"><table id="tbPreviaFat"><thead><tr><th>Ano</th><th class="r">Hoje no CRM</th><th class="r">Na planilha</th><th class="r">Diferença</th></tr></thead><tbody>${
+      r.anos.map(a=>{const n=sum(r.linhas.filter(l=>l.mes.startsWith(a)),l=>l.valor),o=sum(atual.filter(x=>String(x.mes).startsWith(a)),x=>x.valor);
+        return `<tr><td><b>${esc(a)}</b></td><td class="r">${esc(brl(o))}</td><td class="r">${esc(brl(n))}</td><td class="r">${n-o>=0?'+':''}${esc(brl(n-o))}</td></tr>`;}).join('')}</tbody></table></div>
+    ${semCad.length?`<p class="note" style="margin-top:12px"><b>Gerentes fora do cadastro:</b> ${esc(semCad.join(', '))}. Os valores entram com esse nome; para somar na carteira certa, cadastre o gerente em Configurações > Gerentes com o mesmo nome.</p>`:''}
+    ${novosC.length?`<p class="note" style="margin-top:8px"><b>${nf(novosC.length)} cliente${novosC.length===1?'':'s'} novo${novosC.length===1?'':'s'}</b> ser${novosC.length===1?'á':'ão'} cadastrado${novosC.length===1?'':'s'}: ${esc(novosC.slice(0,8).map(c=>c.nome).join(', '))}${novosC.length>8?'…':''}.</p>`:''}
+    <div class="err" id="fatErr"></div>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancelar</button><button class="blue" id="fatOk">Substituir faturamento de ${esc(r.anos.join(', '))}</button></div>`,d=>{
+    d.querySelector('#fatOk').addEventListener('click',async ev=>{const b=ev.currentTarget;b.disabled=true;b.textContent='Gravando…';
+      try{await gravarFat(r,arquivo,novosC);closeDrawer();toast(`Faturamento carregado: ${nf(r.linhas.length)} lançamentos, ${brl(r.total)}.`);}
+      catch(err){b.disabled=false;b.textContent='Tentar de novo';$('#fatErr').textContent='Não foi possível gravar: '+(err&&err.message||err);}});});}
+
 /* ================= carga ================= */
 function setStatus(m,w){const s=$('#status');s.hidden=!m;s.textContent=m||'';s.classList.toggle('warn',!!w);}
 async function recarregar(qual?:string){
   try{
+    if(!qual||qual==='cargas_faturamento'){S.fat=await api.faturamento();S.fatInfo=await api.ultimaCargaFat().catch(()=>null);anosDoFat();if(qual)S.clientes=await api.clientes();}
     if(!qual||qual==='oportunidades')S.opps=await api.oportunidades();
     if(!qual||qual==='clientes')S.clientes=await api.clientes();
     if(!qual||qual==='running_previsto')S.running=await api.running();
@@ -1499,7 +1544,7 @@ renderAll();
 (async()=>{
   try{
     const [o,c,f,m,r,et,gc,ls,pp,pr,pv]=await Promise.all([api.oportunidades(),api.clientes(),api.faturamento(),api.metasDetalhe(+S.ano),api.running(),api.etapas(),api.gerentes(),api.listas(),api.papeis(),api.parametros(),api.prevendas()]);
-    aplicarEtapas(et);S.opps=o;S.clientes=c;S.fat=f;S.metasDoc=m;S.metas=m.valores;api.anosMetas().then(a=>{S.anosMetas=a;encherAnos();}).catch(()=>{});S.running=r;S.gerCad=gc;S.listas=ls;S.papeis=pp;S.param=pr;S.prevendas=pv;aplicarAcesso();mostrarNome();if(pode('ver_reuniao')||pode('registrar_acoes'))S.acoes=await api.acoes().catch(()=>[]);if(ADMIN)S.usuarios=await api.usuarios().catch(()=>[]);
+    aplicarEtapas(et);S.opps=o;S.clientes=c;S.fat=f;anosDoFat();api.ultimaCargaFat().then(i=>{S.fatInfo=i;renderFatFonte();}).catch(()=>{});S.metasDoc=m;S.metas=m.valores;api.anosMetas().then(a=>{S.anosMetas=a;encherAnos();}).catch(()=>{});S.running=r;S.gerCad=gc;S.listas=ls;S.papeis=pp;S.param=pr;S.prevendas=pv;aplicarAcesso();mostrarNome();if(pode('ver_reuniao')||pode('registrar_acoes'))S.acoes=await api.acoes().catch(()=>[]);if(ADMIN)S.usuarios=await api.usuarios().catch(()=>[]);
     setStatus(o.length?'':'Ainda não há oportunidades. Use "Nova oportunidade" para registrar a primeira.');
     renderAll();
     // foto semanal: o banco tira toda segunda (pg_cron); se ainda não houver a da semana, pede agora

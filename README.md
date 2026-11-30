@@ -4,7 +4,7 @@ CRM da área Comercial. Os gerentes cadastram oportunidades e clientes, e a dire
 
 - **Front-end:** Vite + TypeScript, publicado no Vercel como site estático.
 - **Banco, login e permissões:** Supabase (Postgres + Auth + Row Level Security).
-- **Carga inicial:** script que lê as planilhas `FATURAMENTOS_2026.xlsx` (aba Consolidado) e o export de oportunidades.
+- **De onde vêm os dados:** oportunidades e metas são registradas **só no CRM** (a planilha de oportunidades e o Lotus Notes deixam de ser usados). A única planilha que continua entrando é a de **faturamento** (aba Consolidado), carregada pela tela *Faturamento > Carregar planilha de faturamento*, para compor o realizado contra as metas.
 
 ## Acessos
 
@@ -64,14 +64,15 @@ Só quem tem a permissão Configurações vê e altera esta aba (por padrão, s�
 
 ## Como colocar no ar
 
-1. **Supabase.** Crie um projeto em [supabase.com](https://supabase.com), na região São Paulo. Em *SQL Editor*, rode os arquivos de `supabase/migrations/` na ordem do nome: `20261126000000_schema.sql`, `20261126010000_configuracoes.sql`, `20261126020000_acessos.sql`, `20261127000000_reuniao_forecast.sql`, `20261127010000_forecast.sql`, `20261127020000_anexos_envios.sql` `20261128000000_origem_team.sql` e `20261128010000_team_login.sql`.
+1. **Supabase.** Crie um projeto em [supabase.com](https://supabase.com), na região São Paulo. Em *SQL Editor*, rode os arquivos de `supabase/migrations/` na ordem do nome: `20261126000000_schema.sql`, `20261126010000_configuracoes.sql`, `20261126020000_acessos.sql`, `20261127000000_reuniao_forecast.sql`, `20261127010000_forecast.sql`, `20261127020000_anexos_envios.sql` `20261128000000_origem_team.sql` , `20261128010000_team_login.sql` e `20261130000000_carga_faturamento.sql`.
 2. **Variáveis.** Copie `.env.example` para `.env` e preencha com os dados de *Project Settings > API*. A chave `service_role` só é usada pelo script de importação. Não a coloque no Vercel.
-3. **Carga inicial.** Rode na sua máquina, com as planilhas na pasta:
+3. **Migração inicial (uma vez só).** Antes de começar a usar o CRM, traga as oportunidades do export do Lotus Notes, as metas de 2026 e o faturamento atual:
    ```bash
    npm install
-   npm run importar -- --faturamento FATURAMENTOS_2026.xlsx --oportunidades exporta_opp_AC.xlsx --metas scripts/metas-2026.json
+   npm run importar -- --migracao-inicial --oportunidades exporta_opp_AC.xlsx --metas scripts/metas-2026.json --faturamento FATURAMENTOS_2026.xlsx
    ```
-   Rode de novo sempre que houver uma planilha de faturamento nova. O faturamento é substituído. As oportunidades são atualizadas pelo número, e os clientes cadastrados no CRM são preservados.
+   O script recusa a migração se já houver oportunidade cadastrada no CRM. Depois dela, oportunidades e metas são registradas só no CRM.
+   **Faturamento, a cada planilha nova:** use o botão *Carregar planilha de faturamento* na tela Faturamento (permissão "Carregar a planilha de faturamento", só do Administrador por padrão). A tela mostra uma prévia (lançamentos, total por ano comparado com o que já está no CRM, gerentes fora do cadastro e clientes novos) e substitui **só os anos que vêm na planilha**; os outros anos ficam. Cada carga fica registrada em `cargas_faturamento`, e a tela mostra a última (arquivo, data e quem carregou). O mesmo pode ser feito por linha de comando com `npm run importar -- --faturamento <planilha.xlsx>`.
 4. **Primeiro administrador.** Entre no app uma vez com o seu e-mail (link de acesso). Depois, no SQL Editor, crie o seu perfil:
    ```sql
    insert into perfis (user_id, nome, email, gerente, papel)
@@ -96,7 +97,8 @@ npm run build    # checa tipos e gera dist/
 - `src/app.ts`: cálculos, gráficos e telas.
 - `src/supabase.ts`: acesso ao banco e conversão entre os nomes do banco e os do app.
 - `supabase/migrations/`: tabelas, permissões (RLS), histórico de mudanças de etapa, tabelas de configuração (etapas, gerentes, opções) e acessos (tipos de usuário, perfis e convites).
-- `scripts/importar-planilhas.mjs`: carga das planilhas.
+- `src/faturamento-planilha.js`: leitura da aba Consolidado, usada pela tela Faturamento e pelo script.
+- `scripts/importar-planilhas.mjs`: migração inicial (oportunidades e metas) e carga do faturamento por linha de comando.
 
 ## Próximos passos
 

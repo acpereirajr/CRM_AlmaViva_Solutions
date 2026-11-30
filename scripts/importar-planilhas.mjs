@@ -1,13 +1,17 @@
 #!/usr/bin/env node
-// Importa as planilhas do Comercial para o Supabase.
+// Cargas por linha de comando (o caminho normal do faturamento é a tela Faturamento do CRM).
 //
-// Uso:
-//   npm run importar -- --faturamento FATURAMENTOS_2026.xlsx --oportunidades exporta_opp_AC.xlsx [--metas metas.json]
+// ROTINA — só o faturamento continua vindo de planilha:
+//   npm run importar -- --faturamento FATURAMENTOS_2026.xlsx
+//   Lê a aba "Consolidado" e substitui os lançamentos SÓ dos anos que vêm na planilha (os outros anos ficam).
+//   Faz o mesmo que o botão "Carregar planilha de faturamento" da tela Faturamento.
 //
-// - Faturamento: lê só a aba "Consolidado". Substitui todos os lançamentos (exceto cancelados e sem valor).
-// - Oportunidades: lê a primeira aba do export. Insere ou atualiza pelo "Nro Opp".
-// - Clientes: criados a partir das oportunidades e do faturamento (não apaga os cadastrados no CRM).
-// - Metas: arquivo JSON { "ano": 2026, "inicio": "2026-01-01", "fim": "2026-12-31", "valores": { "Gerente": 80000000 } }.
+// MIGRAÇÃO INICIAL — uma vez só, antes de começar a usar o CRM:
+//   npm run importar -- --migracao-inicial --oportunidades exporta_opp_AC.xlsx --metas scripts/metas-2026.json
+//   Traz as oportunidades do export do Lotus Notes e as metas de 2026. Depois disso, oportunidades e metas são
+//   registradas só no CRM: a planilha de oportunidades e o Lotus Notes deixam de ser usados. O script recusa a
+//   migração se já houver oportunidade cadastrada no CRM.
+//   Metas: arquivo JSON { "ano": 2026, "inicio": "2026-01-01", "fim": "2026-12-31", "valores": { "Gerente": 80000000 } }.
 //
 // Precisa de VITE_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env (a chave service role ignora o RLS:
 // use só na sua máquina, nunca no app nem no Vercel).
@@ -16,45 +20,25 @@ import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 import XLSX from 'xlsx';
 import fs from 'node:fs';
+import { lerPlanilhaFaturamento, CLIENTES_FAT } from '../src/faturamento-planilha.js';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
-  if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1]]);
+  if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]);
   return acc;
 }, []));
+if ((args.oportunidades || args.metas) && !args['migracao-inicial']) {
+  console.error('Oportunidades e metas agora são registradas só no CRM. A planilha de oportunidades e o arquivo de metas\n' +
+    'servem apenas para a migração inicial: rode com --migracao-inicial se for esse o caso.');
+  process.exit(1);
+}
+if (!args.faturamento && !args.oportunidades && !args.metas) { console.error('Nada para carregar. Use --faturamento <planilha.xlsx>.'); process.exit(1); }
 
 const url = process.env.VITE_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !key) { console.error('Defina VITE_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env'); process.exit(1); }
 const sb = createClient(url, key, { auth: { persistSession: false } });
 
-// Nomes de gerente no faturamento -> nome usado nas oportunidades e metas
-const GERENTES = {
-  'Daniele Helena Freire dos Santos Narciso': 'Daniele Freire',
-  'Antonio Carlos Pereira Junior': 'Antonio C Pereira',
-  'Marcelo Marques Costa': 'Marcelo Costa',
-  'Gelson Hirotsugu Yama': 'Gelson Yama',
-  'Juliana Cristina': 'Juliana C Ferreira',
-  'Marcos Rondon': 'Marcus Rondon',
-  'Reginaldo Cardoso': 'Reginaldo C Oliveira',
-  'Jefferson Bizari': 'Jefferson M Santos',
-  'Bruno Baranda': 'Bruno Cardoso',
-  '-': 'Sem gerente',
-  'PARCERIAS': 'Parcerias',
-};
-// Sigla do cliente no faturamento -> nome do cliente nas oportunidades
-const CLIENTES = {
-  'PRODESP': 'PRODESP', 'Prodesp': 'PRODESP', 'SMSUB': 'SMSUB - Subprefeituras de SP', 'PRODAM': 'PRODAM - SP',
-  'RNP': 'Rede Nacional de Ensino e Pesquisa - Rnp', 'SABESP': 'SABESP - Companhia de Saneamento Básico do Estado de SP',
-  'ALESP': 'ALESP', 'PORTO SEGURO': 'Porto Seguro', 'INFRAERO': 'INFRAERO', 'ARTESP': 'ARTESP', 'EMBRAPA': 'Embrapa',
-  'COPA ENERGIA': 'Copa Energia', 'IMA': 'IMA - Informática de Municípios Associados', 'SOCICAM': 'SOCICAM',
-  'CALOI': 'Caloi Norte S/A (Nações)', 'LBV': 'LBV', 'TIBÉRIO': 'Tibério Construções e Incorporações S/A',
-  'BANCO BS2': 'BANCO BS2 S.A', 'BANCO PAULISTA': 'Banco Paulista', 'SURA': 'Sura', 'FCC': 'FCC',
-  'SIM PAUL': 'Sim paul corretora de câmbio e valores mobiliários', 'ALMAWAVE GCP': 'Almawave do Brasil Informática Ltda.',
-  'ALMAWAVE WORSPACE': 'Almawave do Brasil Informática Ltda.', 'CONSTELLATION': 'Constellation S.A.',
-  'GUABIFIOS': 'Guabifios Produtos Têxteis Ltda', 'Guabifios': 'Guabifios Produtos Têxteis Ltda',
-  'IOCHPE MAXION': 'Iochpe Maxion S.A.', 'FLAGSHIP': 'FLAGSHIP INSTITUICAO DE PAGAMENTOS LTDA',
-  'Elfa': 'ELFA', 'Red Hat': 'RED HAT', 'Liferay ou Parcerias?': 'PARCERIAS',
-};
+const CLIENTES = CLIENTES_FAT;
 
 const slug = s => String(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -72,7 +56,6 @@ const toDate = v => {
 };
 const pctNum = v => typeof v === 'number' ? Math.round(v <= 1 ? v * 100 : v) : (Number(String(v ?? '').replace('%', '').trim()) || 0);
 const canonCliente = c => { c = txt(c); if (c === 'IMA') return CLIENTES.IMA; return CLIENTES[c] || c; };
-const canonGerente = g => { g = txt(g) || '-'; return GERENTES[g] || GERENTES[Object.keys(GERENTES).find(k => k.toLowerCase() === g.toLowerCase())] || g; };
 
 async function inChunks(rows, size, fn) { for (let i = 0; i < rows.length; i += size) await fn(rows.slice(i, i + size), i); }
 function check({ error }, what) { if (error) { console.error(`Erro em ${what}:`, error.message); process.exit(1); } }
@@ -110,27 +93,20 @@ if (args.oportunidades) {
   console.log(`Oportunidades lidas: ${opps.length}`);
 }
 
+let fatLido = null;
 if (args.faturamento) {
   const wb = XLSX.readFile(args.faturamento, { cellDates: true });
-  const ws = wb.Sheets['Consolidado'];
-  if (!ws) { console.error('A planilha de faturamento não tem a aba "Consolidado".'); process.exit(1); }
-  const rows = XLSX.utils.sheet_to_json(ws, { defval: null });
+  try { fatLido = lerPlanilhaFaturamento(XLSX, wb); } catch (e) { console.error(e.message); process.exit(1); }
   const carga = new Date().toISOString();
-  for (const r of rows) {
-    const status = txt(r['Status NF']);
-    const valor = Number(r['VALOR R$ FATURADO']) || 0;
-    if (status.toLowerCase() === 'cancelada' || !valor) continue;
-    const mesRaw = r['MÊS EMISSÃO DA NOTA']; const mes = (toDate(mesRaw) || '').slice(0, 7);
-    if (!mes) continue;
-    const sigla = txt(r['CLIENTE']); const cliente = canonCliente(sigla); const gerente = canonGerente(r['GERENTE DA CONTA']);
-    const terr = txt(r['TERRITÓRIO']);
-    const segmento = ['PRODESP', 'PUBLICO', 'RJ', 'DF'].includes(terr) ? 'Público' : terr === 'PRIVADO' ? 'Privado' : terr === 'PARCERIAS' ? 'Parcerias' : '';
-    const cliente_id = addCliente(cliente, gerente, { sigla, segmento });
-    fat.push({ mes, gerente, cliente, cliente_id, projeto: txt(r['PROJETO']), tipo: txt(r['TIPO']), tecnologia: txt(r['TECNOLOGIA']),
-      bu: txt(r['BU']), territorio: terr, contrato: txt(r['CONTRATO']), nf: txt(r['NF saída']).replace(/\.0$/, ''),
-      status: status === 'Emitida' ? 'Emitida' : 'Sem status', valor: Math.round(valor * 100) / 100, carga });
-  }
-  console.log(`Lançamentos de faturamento lidos: ${fat.length} (R$ ${fat.reduce((s, x) => s + x.valor, 0).toLocaleString('pt-BR')})`);
+  for (const c of fatLido.clientes) for (const sigla of (c.siglas.length ? c.siglas : [''])) addCliente(c.nome, c.gerente, { sigla, segmento: c.segmento });
+  fat = fatLido.linhas.map(({ clienteId, ...l }) => ({ ...l, cliente_id: clienteId, carga }));
+  console.log(`Lançamentos de faturamento lidos: ${fat.length} (R$ ${fatLido.total.toLocaleString('pt-BR')}), anos ${fatLido.anos.join(', ')}`);
+}
+
+if (opps.length) {
+  const { count, error } = await sb.from('oportunidades').select('id', { count: 'exact', head: true }).eq('origem', 'crm');
+  if (error) { console.error('Erro ao conferir as oportunidades do CRM:', error.message); process.exit(1); }
+  if (count) { console.error(`Já existem ${count} oportunidades cadastradas no CRM: a migração inicial não pode mais ser feita.`); process.exit(1); }
 }
 
 // Clientes: gerente = o mais frequente; não sobrescreve cadastro feito no CRM
@@ -149,9 +125,11 @@ if (opps.length) {
   console.log(`Oportunidades gravadas: ${opps.length}`);
 }
 if (fat.length) {
-  check(await sb.from('faturamento').delete().gte('id', 0), 'limpeza do faturamento');
+  for (const ano of fatLido.anos) check(await sb.from('faturamento').delete().like('mes', `${ano}-%`), `limpeza do faturamento de ${ano}`);
   await inChunks(fat, 1000, async part => check(await sb.from('faturamento').insert(part), 'faturamento'));
-  console.log(`Faturamento gravado: ${fat.length} lançamentos`);
+  check(await sb.from('cargas_faturamento').insert({ arquivo: String(args.faturamento).split(/[\\/]/).pop(), anos: fatLido.anos, linhas: fat.length,
+    total: fatLido.total, ignoradas: fatLido.ignoradas, carregado_por_nome: 'script de carga' }), 'registro da carga');
+  console.log(`Faturamento gravado: ${fat.length} lançamentos (${fatLido.anos.join(', ')})`);
 }
 if (args.metas) {
   const m = JSON.parse(fs.readFileSync(args.metas, 'utf8'));
