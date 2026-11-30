@@ -119,14 +119,17 @@ const $=(s:string):any=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=(a,f)=>a.reduce((s,x)=>s+(Number(f(x))||0),0);
 const nf=(v,d=0)=>(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
-const brl=v=>{v=Number(v)||0;return (v<0?'-':'')+'R$ '+nf(Math.abs(v),2);};
+/* valores na tela: abreviados e sem centavos — K (mil), M (milhão), B (bilhão). Ex.: R$ 850K, R$ 12,5M, R$ 1,2B. Campos de digitação continuam com o valor exato. */
+const abrev=v=>{v=Number(v)||0;const a=Math.abs(v),f=(x,u)=>(x).toLocaleString('pt-BR',{maximumFractionDigits:x<10?2:x<100?1:0})+u;
+  const t=a>=999.5e6?f(a/1e9,'B'):a>=999.5e3?f(a/1e6,'M'):a>=999.5?f(a/1e3,'K'):nf(a);return (v<0&&a>=0.5?'-':'')+t;};
+const brl=v=>{v=Number(v)||0;const t=abrev(v);return t[0]==='-'?'-R$ '+t.slice(1):'R$ '+t;};
 // campos de valor: digitação com máscara de moeda (os dígitos entram como centavos)
 const fmtMoeda=v=>nf(Number(v)||0,2);
 const lerMoeda=x=>{const v=Number(String(x??'').replace(/[^0-9,-]/g,'').replace(',','.'));return isFinite(v)?v:0;};
 const vM=sel=>lerMoeda((typeof sel==='string'?document.querySelector(sel):sel)?.value);
 document.addEventListener('input',e=>{const t=e.target;if(!t.classList||!t.classList.contains('moeda'))return;const d=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');t.value=d?fmtMoeda(Number(d)/100):'';},true);
 function M(v){return brl(v);}
-function Ms(v){v=Number(v)||0;const a=Math.abs(v); if(a>=1e9)return nf(v/1e9,1)+' bi'; if(a>=1e6)return nf(v/1e6,a>=1e8?0:a>=1e7?1:2)+' M'; if(a>=1e3)return nf(v/1e3,0)+' K'; return nf(v);}
+function Ms(v){return abrev(v);}
 const pct=(a,b,d=1)=>b?nf(a/b*100,d)+'%':'—';
 const fmtD=d=>d?d.split('-').reverse().join('/'):'';
 const mesAno=d=>d?MES[+d.slice(5,7)-1].toLowerCase()+'. de '+d.slice(0,4):'';
@@ -185,7 +188,7 @@ function vbars(el,items,o={}){
   for(let k=0;k<=4;k++){const v=max/1.08*k/4,yy=y(v);s+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${pl-6}" y="${yy+3}" text-anchor="end">${esc(k?Ms(v):'R$ 0')}</text>`;}
   items.forEach((it,i)=>{const x=pl+i*bw+bw*.2,w=bw*.6;let acc=0;
     series.forEach(se=>{const v=it[se.k]||0;if(!v)return;const y0=y(acc),y1=y(acc+v);s+=`<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(0,y0-y1)}" rx="3" fill="${se.c}"><title>${esc(it.l)}: ${esc(brl(v))}</title></rect>`;acc+=v;});
-    if(acc)s+=`<text class="lab" x="${x+w/2}" y="${y(acc)-6}" text-anchor="middle">${esc(Ms(acc).replace(' ','').toLowerCase())}</text>`;
+    if(acc)s+=`<text class="lab" x="${x+w/2}" y="${y(acc)-6}" text-anchor="middle">${esc(Ms(acc))}</text>`;
     s+=`<text x="${x+w/2}" y="${H-9}" text-anchor="middle">${esc(it.l)}</text>`;});
   if(o.line){const lm=Math.max(1,...items.map(i=>i[o.line]||0));const ly=v=>pt+(H-pt-pb)*(1-v/lm*.92);
     const pts=items.map((it,i)=>[pl+i*bw+bw/2,ly(it[o.line]||0)]);
@@ -1151,17 +1154,17 @@ async function renderGraficos3D(gs,g,fc){
   const dados=[];top.forEach((x,i)=>[0,1,2,3].forEach(q=>{const v=sum(L.filter(o=>o.gerente===x&&quarter(o.fechamento)===q),vAno);dados.push({value:[i,q,Math.round(v/1e3)/1e3],itemStyle:x===g?{color:'#f2a01e'}:undefined});}));
   const mx=Math.max(0.001,...dados.map(d=>d.value[2]));
   const el1=$('#m3dBar'),c1i=ec.getInstanceByDom(el1)||ec.init(el1);
-  c1i.setOption({tooltip:{formatter:p=>`<b>${esc(top[p.value[0]])}</b><br>${QL[p.value[1]]} de ${S.ano}: R$ ${nf(p.value[2],2)} M`},
+  c1i.setOption({tooltip:{formatter:p=>`<b>${esc(top[p.value[0]])}</b><br>${QL[p.value[1]]} de ${S.ano}: ${brl(p.value[2]*1e6)}`},
     visualMap:{show:false,min:0,max:mx,inRange:{color:[c2,c1,'#0b2350']}},
     xAxis3D:{type:'category',data:top.map(x=>x.split(' ').slice(0,2).join(' ')),...eixo('')},yAxis3D:{type:'category',data:QL,...eixo('')},zAxis3D:{type:'value',...eixo('R$ M')},
     grid3D:{boxWidth:Math.max(100,top.length*16),boxDepth:70,boxHeight:70,viewControl:{alpha:24,beta:38,distance:230,autoRotate:false},light:{main:{intensity:1.25,shadow:true,alpha:40,beta:30},ambient:{intensity:0.35}},environment:'none',axisPointer:{show:false}},
-    series:[{type:'bar3D',data:dados,shading:'lambert',bevelSize:0.25,bevelSmoothness:4,barSize:9,label:{show:false},emphasis:{label:{show:true,formatter:p=>'R$ '+nf(p.value[2],1)+' M',textStyle:{color:fg,fontSize:12,fontWeight:700}},itemStyle:{color:'#f2a01e'}}}]},true);
+    series:[{type:'bar3D',data:dados,shading:'lambert',bevelSize:0.25,bevelSmoothness:4,barSize:9,label:{show:false},emphasis:{label:{show:true,formatter:p=>brl(p.value[2]*1e6),textStyle:{color:fg,fontSize:12,fontWeight:700}},itemStyle:{color:'#f2a01e'}}}]},true);
   c1i.off('click');c1i.on('click',p=>{if(GER_FIXO)return;S.reu.ger=top[p.value[0]];renderReuniao();});
   const etapas=[...new Set(fc.map(o=>o.status))];
   const series=etapas.map((st,i)=>({type:'scatter3D',name:st,data:fc.filter(o=>o.status===st).map(o=>({value:[Math.round((new Date(o.fechamento)-TODAY)/864e5),Number(o.probabilidade)||0,Math.round(vAno(o)/1e3)/1e3],o})),
     symbolSize:d=>8+Math.sqrt(Math.max(0,d[2]))*9,itemStyle:{color:PAL3D[i%PAL3D.length],opacity:0.9,borderWidth:1,borderColor:'rgba(255,255,255,.7)'},emphasis:{itemStyle:{color:'#f2a01e'}}}));
   const el2=$('#m3dOpp'),c2i=ec.getInstanceByDom(el2)||ec.init(el2);
-  c2i.setOption({tooltip:{formatter:p=>{const o=p.data.o;return `<b>Nº ${esc(o.numero)} · ${esc(o.cliente)}</b><br>${esc(o.titulo)}<br>${esc(o.status)} · ${esc(o.probabilidade)}%<br>R$ ${nf(p.value[2],2)} M no ano · fecha ${esc(fmtD(o.fechamento))}<br><i>Clique para ver as ações</i>`;}},
+  c2i.setOption({tooltip:{formatter:p=>{const o=p.data.o;return `<b>Nº ${esc(o.numero)} · ${esc(o.cliente)}</b><br>${esc(o.titulo)}<br>${esc(o.status)} · ${esc(o.probabilidade)}%<br>${brl(p.value[2]*1e6)} no ano · fecha ${esc(fmtD(o.fechamento))}<br><i>Clique para ver as ações</i>`;}},
     legend:{top:0,textStyle:{color:fg,fontSize:11},data:etapas},
     xAxis3D:{type:'value',...eixo('Dias até o fechamento')},yAxis3D:{type:'value',min:0,max:100,...eixo('Probabilidade %')},zAxis3D:{type:'value',...eixo('R$ M no ano')},
     grid3D:{boxWidth:110,boxDepth:90,boxHeight:80,viewControl:{alpha:18,beta:42,distance:240},light:{main:{intensity:1.2},ambient:{intensity:0.4}},environment:'none'},
