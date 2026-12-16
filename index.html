@@ -44,7 +44,7 @@
       <p class="lead" id="hLead">Faturamento, pipeline e desempenho da equipe</p>
       <span class="pill-hero" id="hPill">Ano de 2026</span>
       <div class="hero-tiles">
-        <div class="htile"><div class="l">Realizado</div><div class="v num" id="hReal">—</div></div>
+        <div class="htile"><div class="l">Resultado (ganhas)</div><div class="v num" id="hReal">—</div></div>
         <div class="htile"><div class="l">Forecast previsto</div><div class="v num" id="hFc">—</div></div>
         <div class="htile"><div class="l">Projeção</div><div class="v num" id="hProj">—</div></div>
       </div>
@@ -81,7 +81,7 @@
     </div>
 
     <div class="grid g2">
-      <div class="card"><h3>Faturamento por gerente</h3><div class="sub">Comparação do realizado entre os responsáveis</div><div id="barReal" style="margin-top:10px"></div></div>
+      <div class="card"><h3>Resultado por gerente</h3><div class="sub">Oportunidades ganhas no ano (serviço + software no ano)</div><div id="barReal" style="margin-top:10px"></div></div>
       <div class="card"><h3>Potencial comercial por gerente</h3><div class="sub">Realizado mais Forecast previsto, comparado à meta</div><div id="barPot" style="margin-top:10px"></div></div>
     </div>
 
@@ -216,7 +216,7 @@
         <div class="seg" id="rDim" role="group" aria-label="Visão"><button data-v="ger">Gerente</button><button data-v="dir">Diretor</button><button data-v="area">Área</button><button data-v="fab">Fabricante</button><button data-v="orig">Origem</button></div></div></div>
     <div class="banner" id="rVisao" style="margin-top:12px"></div>
     <div class="grid g4" id="rKpis"></div>
-    <div class="card"><div class="card-head" style="margin:0"><div><h3 id="rMetaTit"></h3><div class="sub">Realizado (notas emitidas) + Commit + Best case + Pipeline contra a meta (marca vermelha). Clique numa barra para ver as oportunidades.</div></div><div class="seg" id="rEsc" role="group" aria-label="Escala"><button data-v="valor">R$</button><button data-v="pct">% da meta</button></div></div><div id="rChMeta" class="ec"></div></div>
+    <div class="card"><div class="card-head" style="margin:0"><div><h3 id="rMetaTit"></h3><div class="sub">Realizado (oportunidades ganhas) + Commit + Best case + Pipeline contra a meta (marca vermelha). Clique numa barra para ver as oportunidades.</div></div><div class="seg" id="rEsc" role="group" aria-label="Escala"><button data-v="valor">R$</button><button data-v="pct">% da meta</button></div></div><div id="rChMeta" class="ec"></div></div>
     <div class="grid g2">
       <div class="card"><h3>Previsão por quarter</h3><div class="sub" id="rQSub"></div><div id="rChQ" class="ec" style="height:330px"></div></div>
       <div class="card"><h3>Pipeline por etapa</h3><div class="sub">Valor no ano e valor ponderado pela probabilidade da etapa. Embaixo do nome: probabilidade e quantidade.</div><div id="rChEt" class="ec" style="height:330px"></div></div>
