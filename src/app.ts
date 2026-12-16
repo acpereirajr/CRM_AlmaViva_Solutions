@@ -464,19 +464,21 @@ function renderPainel(){
 }
 
 /* ================= oportunidades ================= */
+// destaque na lista: ganhas em verde, encerradas não ganhas apagadas (cinza)
+const clsSt=o=>o.status===WON?' op-ganha':OPEN.has(o.status)?'':' op-perdida';
 function renderOpps(){
   const q=$('#qOpp').value.trim().toLowerCase(), st=$('#fStatus').value;
   const gsv=filtrando()?gerSel():[];
   $('#oppVisao').innerHTML=ACESSO.escopo==='marcadas'?`Oportunidades em que você é team member${ACESSO.team?`: <b>${esc(ACESSO.team)}</b>`:'. Seu usuário ainda não está ligado a um especialista; peça à administração do CRM.'}`:GER_FIXO?`Sua carteira: <b>${esc(GER_FIXO)}</b>`:!filtrando()?'Mostrando <b>todos os gerentes</b>. Para filtrar, escolha gerentes ou áreas no <a href="#painel">Painel</a>.':
     `Mostrando ${S.areas.size?`áreas <b>${esc([...S.areas].join(', '))}</b>, `:''}${gsv.length===1?'gerente':`${gsv.length} gerentes`} <b>${esc(gsv.length<=4?gsv.join(', '):gsv.slice(0,4).join(', ')+'…')}</b>. Escolha outros no <a href="#painel">Painel</a>.`;
-  let a=S.opps.filter(o=>inSelO(o)&&(st==='abertas'?OPEN.has(o.status):st==='ganhas'?o.status===WON:true));
+  let a=S.opps.filter(o=>inSelO(o)&&(st==='abertas'?OPEN.has(o.status):st==='ganhas'?o.status===WON:st==='perdidas'?(!OPEN.has(o.status)&&o.status!==WON):true));
   const tmv=$('#fTeam').value,tms=uniq([...opcoes('team'),...S.opps.flatMap(o=>o.team||[])]).sort((x,y)=>x.localeCompare(y,'pt'));
   $('#fTeam').innerHTML=opts(tms,tmv,'Todos os team members');$('#fTeam').hidden=!tms.length;if(tmv)a=a.filter(o=>(o.team||[]).includes(tmv));
   if(q)a=a.filter(o=>[o.cliente,o.titulo,o.numero,o.software,o.parceiro,o.gerente,o.origemOpp,...(o.team||[])].join(' ').toLowerCase().includes(q));
   a=[...a].sort((x,y)=>(x.fechamento||'9').localeCompare(y.fechamento||'9'));
   $('#oppCount').textContent=`${a.length} oportunidades · total ${M(sum(a,o=>o.valorTotal))} · no ano ${M(sum(a,vAno))}`;
   $('#tbOpp').innerHTML=`<thead><tr><th>Nº</th><th>Fechamento</th><th>Gerente</th><th>Cliente</th><th>Fabricante</th><th>Oportunidade</th><th>Área</th><th>Etapa</th><th class="r">Valor total</th><th class="r">Valor no ano</th><th class="r">Prob.</th></tr></thead><tbody>`+
-    a.map(o=>`<tr class="click" data-opp="${esc(o.id)}"><td><b>${esc(o.numero)}</b></td><td>${esc(mesAno(o.fechamento))}</td><td>${esc(o.gerente)}</td><td class="w"><b>${esc(o.cliente)}</b></td><td>${esc(fab(o))}</td><td class="w">${esc(o.titulo)}${(o.team||[]).length?`<div class="note">Team: ${esc(o.team.join(', '))}</div>`:''}</td><td class="w">${esc(o.area||'')}</td><td>${tagSt(o.status)} ${catTag(o)}${(n=>n?` <span class="selo s-venc" title="${esc(riscos(o).map(r=>r.l).join(' · '))}">${n} risco${n>1?'s':''}</span>`:'')(riscos(o).length)}</td><td class="r"><b>${esc(brl(o.valorTotal))}</b></td><td class="r">${esc(brl(vAno(o)))}</td><td class="r">${esc(o.probabilidade)}%</td></tr>`).join('')+'</tbody>';
+    a.map(o=>`<tr class="click${clsSt(o)}" data-opp="${esc(o.id)}"><td><b>${esc(o.numero)}</b></td><td>${esc(mesAno(o.fechamento))}</td><td>${esc(o.gerente)}</td><td class="w"><b>${esc(o.cliente)}</b></td><td>${esc(fab(o))}</td><td class="w">${esc(o.titulo)}${(o.team||[]).length?`<div class="note">Team: ${esc(o.team.join(', '))}</div>`:''}</td><td class="w">${esc(o.area||'')}</td><td>${tagSt(o.status)} ${catTag(o)}${(n=>n?` <span class="selo s-venc" title="${esc(riscos(o).map(r=>r.l).join(' · '))}">${n} risco${n>1?'s':''}</span>`:'')(riscos(o).length)}</td><td class="r"><b>${esc(brl(o.valorTotal))}</b></td><td class="r">${esc(brl(vAno(o)))}</td><td class="r">${esc(o.probabilidade)}%</td></tr>`).join('')+'</tbody>';
 }
 
 /* ================= clientes ================= */
@@ -1468,7 +1470,7 @@ function cliDetail(id){
     <div class="actions" style="justify-content:flex-start">${S.clientes.find(x=>x.id===id)?'<button id="btnEdCli">Editar cliente</button>':''}<button class="blue" id="btnOppCli">Nova oportunidade</button></div>
     ${s.fat?'<div><h3>Faturamento por mês</h3><div id="chCli"></div></div>':''}
     <div><h3>Oportunidades (${o.length})</h3><div class="scroll"><table><thead><tr><th>Nº</th><th>Oportunidade</th><th>Etapa</th><th class="r">Valor</th><th>Fech.</th></tr></thead><tbody>
-    ${o.map(x=>`<tr class="click" data-opp="${esc(x.id)}"><td>${esc(x.numero)}</td><td class="w">${esc(x.titulo)}</td><td>${tagSt(x.status)}</td><td class="r">${esc(M(x.valorTotal))}</td><td>${esc(fmtD(x.fechamento))}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhuma oportunidade cadastrada.</td></tr>'}</tbody></table></div></div>`,d=>{
+    ${o.map(x=>`<tr class="click${clsSt(x)}" data-opp="${esc(x.id)}"><td>${esc(x.numero)}</td><td class="w">${esc(x.titulo)}</td><td>${tagSt(x.status)}</td><td class="r">${esc(M(x.valorTotal))}</td><td>${esc(fmtD(x.fechamento))}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhuma oportunidade cadastrada.</td></tr>'}</tbody></table></div></div>`,d=>{
       if(s.fat)vbars(d.querySelector('#chCli'),MES.slice(0,11).map((m,i)=>({l:m,v:sum(f.filter(r=>r.mes===`${S.ano}-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{h:210,label:'Faturamento do cliente'});
       d.querySelector('#btnEdCli')?.addEventListener('click',()=>cliForm(S.clientes.find(x=>x.id===id)));
       d.querySelector('#btnOppCli').addEventListener('click',()=>oppForm(null,c.nome));});
