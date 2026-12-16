@@ -164,8 +164,9 @@ function base(){
   const Y=S.ano, opps=selOpps(), fat=selFat().filter(r=>r.mes.startsWith(Y));
   const fcOpps=opps.filter(o=>OPEN.has(o.status)&&(o.fechamento||'').startsWith(Y));
   const wonOpps=opps.filter(o=>o.status===WON&&(o.fechamento||'').startsWith(Y));
-  const real=sum(fat,r=>r.valor), fc=sum(fcOpps,vAno), won=sum(wonOpps,vAno), meta=metaSel(), run=runningVal();
-  return {Y,opps,fat,fcOpps,wonOpps,real,fc,won,meta,run,proj:real+fc+run};
+  // resultado do ano = oportunidades ganhas com fechamento no ano (serviço no ano + software no ano); NF só acompanha o faturamento
+  const nf=sum(fat,r=>r.valor), fc=sum(fcOpps,vAno), won=sum(wonOpps,vAno), real=won, meta=metaSel(), run=runningVal();
+  return {Y,opps,fat,fcOpps,wonOpps,real,nf,fc,won,meta,run,proj:real+fc+run};
 }
 
 /* ================= gráficos ================= */
@@ -254,7 +255,7 @@ function renderMeta(b){
   const w=v=>`style="--w:${Math.max(4,Math.min(100,b.meta?v/b.meta*100:0))}%"`;
   $('#metaCards').innerHTML=`
    <div class="kpi" ${w(b.meta)}><span class="l">Meta anual</span><span class="v num">${esc(M(b.meta))}</span><span class="s">objetivo comercial de ${b.Y}</span></div>
-   <div class="kpi" ${w(b.real)}><span class="l">Realizado</span><span class="v num">${esc(M(b.real))}</span><span class="s">${pct(b.real,b.meta)} da meta</span></div>
+   <div class="kpi" ${w(b.real)}><span class="l">Resultado (ganhas)</span><span class="v num">${esc(M(b.real))}</span><span class="s">${pct(b.real,b.meta)} da meta · NF emitidas ${esc(M(b.nf))}</span></div>
    <div class="kpi" ${w(b.fc)}><span class="l">Forecast previsto</span><span class="v num">${esc(M(b.fc))}</span><span class="s">${b.fcOpps.length} oportunidades com fechamento em ${b.Y} · ${pct(b.fc,b.meta,0)} da meta</span></div>
    <div class="kpi" ${w(b.run)}><span class="l">Running previsto</span>
      <div style="display:flex;gap:6px;align-items:center"><b style="color:var(--c1)">R$</b><input id="runIn" inputmode="decimal" value="${esc(nf(b.run,2))}" aria-label="Running previsto em reais"></div>
@@ -276,18 +277,18 @@ function renderInsights(b){
   const wonCli={}; b.wonOpps.forEach(o=>wonCli[o.cliente]=(wonCli[o.cliente]||0)+vAno(o)); const wc=Object.entries(wonCli).sort((a,c)=>c[1]-a[1])[0];
   const tec={}; b.fat.forEach(r=>{if(r.tecnologia)tec[r.tecnologia]=(tec[r.tecnologia]||0)+r.valor;}); const tc=Object.entries(tec).sort((a,c)=>c[1]-a[1])[0];
   const cards=[
-    [b.meta?`Gap atual de ${M(gap)}`:'Sem meta definida', b.meta?`O faturamento realizado cobre ${pct(b.real,b.meta)} da meta anual de ${M(b.meta)}.`:'Cadastre a meta dos gerentes selecionados.'],
-    [b.meta?(need<=0?'Meta coberta sem depender do forecast':`Conversão necessária: ${nf(Math.min(need*100,999),1)}%`):'Conversão necessária', need<=0?'Realizado e Running já cobrem a meta.':`Com 100% do forecast previsto, o cenário fecha em ${M(b.real+b.fc+b.run)}.`],
+    [b.meta?`Gap atual de ${M(gap)}`:'Sem meta definida', b.meta?`As oportunidades ganhas no ano cobrem ${pct(b.real,b.meta)} da meta anual de ${M(b.meta)}.`:'Cadastre a meta dos gerentes selecionados.'],
+    [b.meta?(need<=0?'Meta coberta sem depender do forecast':`Conversão necessária: ${nf(Math.min(need*100,999),1)}%`):'Conversão necessária', need<=0?'Ganhas e Running já cobrem a meta.':`Com 100% do forecast previsto, o cenário fecha em ${M(b.real+b.fc+b.run)}.`],
     [b.fc?`${pct(byM[pk],b.fc)} do futuro em ${MESL[pk]}`:'Sem forecast no ano', b.fc?`${M(byM[pk])} das previsões estão concentrados nesse mês.`:'Não há oportunidades em aberto com fechamento no ano.'],
-    [wc?`Ganhos em ${wc[0]}`:'Sem ganhos no ano', wc?`${pct(wc[1],b.won)} do valor ganho está no principal cliente. Os ganhos não são somados ao realizado.`:'Nenhuma oportunidade ganha com fechamento no ano.'],
-    [tc?`${tc[0]} lidera o faturamento`:'Sem faturamento', tc?`${M(tc[1])} faturados, ${pct(tc[1],b.real)} do realizado da seleção.`:'Nenhum lançamento no recorte.'],
+    [wc?`Ganhos em ${wc[0]}`:'Sem ganhos no ano', wc?`${pct(wc[1],b.won)} do resultado (ganhas) está no principal cliente.`:'Nenhuma oportunidade ganha com fechamento no ano.'],
+    [tc?`${tc[0]} lidera o faturamento`:'Sem faturamento', tc?`${M(tc[1])} faturados, ${pct(tc[1],b.nf)} das notas fiscais da seleção.`:'Nenhum lançamento no recorte.'],
   ];
   $('#insights').innerHTML=cards.map(([t,p])=>`<div class="insight"><b>${esc(t)}</b><p>${esc(p)}</p></div>`).join('');
 }
 
 function renderGerBars(b){
   const gs=(filtrando()?gerSel():gerentes());
-  const rows=gs.map(g=>({g,real:sum(b.fat.filter(r=>r.gerente===g),r=>r.valor),fc:sum(b.fcOpps.filter(o=>o.gerente===g),vAno),meta:S.metas[g]||0}));
+  const rows=gs.map(g=>({g,real:sum(b.wonOpps.filter(o=>o.gerente===g),vAno),fc:sum(b.fcOpps.filter(o=>o.gerente===g),vAno),meta:S.metas[g]||0}));
   const r1=rows.filter(r=>r.real).sort((a,c)=>c.real-a.real);
   hbars($('#barReal'),r1.map(r=>({l:r.g,v:r.real})));
   const r2=rows.filter(r=>r.real+r.fc||r.meta).sort((a,c)=>(c.real+c.fc)-(a.real+a.fc));
@@ -296,7 +297,7 @@ function renderGerBars(b){
 
 function renderTraj(b){
   const curQ=b.Y===String(TODAY.getFullYear())?quarter(TODAY_ISO):(b.Y<String(TODAY.getFullYear())?3:-1);
-  const realQ=[0,1,2,3].map(q=>sum(b.fat.filter(r=>quarter(r.mes+'-01')===q),r=>r.valor));
+  const realQ=[0,1,2,3].map(q=>sum(b.wonOpps.filter(o=>quarter(o.fechamento)===q),vAno));
   const fcQ=[0,0,0,0]; b.fcOpps.forEach(o=>{let q=quarter(o.fechamento); if(q<Math.max(curQ,0))q=Math.max(curQ,0); fcQ[q]+=vAno(o);});
   const cumR=[],cumP=[],metaC=[];let ar=0,ap=0;
   for(let q=0;q<4;q++){ar+=realQ[q];cumR.push(ar);metaC.push(b.meta*(q+1)/4);
@@ -408,13 +409,13 @@ function renderIntel(b){
   if(q4>.7&&curQ===3)al.push(['','Forecast concentrado no trimestre atual',`${nf(q4*100,0)}% do forecast fecha até dezembro. O tempo para converter é curto.`]);
   if(semData.length)al.push(['','Oportunidades sem data de fechamento',`${semData.length} oportunidade(s) em aberto sem data prevista.`]);
   const gsM=(filtrando()?gerSel():Object.keys(S.metas).filter(visivel)).filter(g=>S.metas[g]);
-  const risk=gsM.filter(g=>{const r=sum(b.fat.filter(x=>x.gerente===g),x=>x.valor),f=sum(b.fcOpps.filter(o=>o.gerente===g),vAno);return r+f+runFor(g)<S.metas[g];});
+  const risk=gsM.filter(g=>{const r=sum(b.wonOpps.filter(o=>o.gerente===g),vAno),f=sum(b.fcOpps.filter(o=>o.gerente===g),vAno);return r+f+runFor(g)<S.metas[g];});
   if(risk.length)al.push(['crit','Gerentes abaixo da meta mesmo com 100% do forecast e Running',risk.join(', ')]);
   $('#alCount').textContent=al.length;
   $('#alerts').innerHTML=al.length?al.map(([c,ti,tx])=>`<div class="alert ${c}"><i></i><div><b>${esc(ti)}</b><span>${esc(tx)}</span></div></div>`).join(''):`<div class="alert ok"><i></i><div><b>Nenhum alerta</b><span>A seleção não tem riscos relevantes agora.</span></div></div>`;
   // recomendações
-  $('#recs').innerHTML=gsM.length?gsM.map(g=>{const r=sum(b.fat.filter(x=>x.gerente===g),x=>x.valor),f=sum(b.fcOpps.filter(o=>o.gerente===g),vAno),m=S.metas[g];
-    if(r>=m)return `<div class="rec ok"><span class="tag win">Meta atingida</span><b>${esc(g)}</b><p>Realizado de ${esc(M(r))} já cobre a meta de ${esc(M(m))}. Foque em antecipar o pipeline do próximo ano.</p></div>`;
+  $('#recs').innerHTML=gsM.length?gsM.map(g=>{const r=sum(b.wonOpps.filter(o=>o.gerente===g),vAno),f=sum(b.fcOpps.filter(o=>o.gerente===g),vAno),m=S.metas[g];
+    if(r>=m)return `<div class="rec ok"><span class="tag win">Meta atingida</span><b>${esc(g)}</b><p>Resultado (ganhas) de ${esc(M(r))} já cobre a meta de ${esc(M(m))}. Foque em antecipar o pipeline do próximo ano.</p></div>`;
     const rn=runFor(g);
     if(r+f+rn>=m)return `<div class="rec ok"><span class="tag win">No caminho</span><b>${esc(g)}</b><p>Com o forecast de ${esc(M(f))}${rn?' e Running de '+esc(M(rn)):''} a meta fica coberta. Proteja a conversão e as datas de fechamento.</p></div>`;
     return `<div class="rec"><span class="tag warn">● Atenção</span><b>${esc(g)}</b><p>Mesmo com 100% do forecast${rn?' e o Running previsto':''}, ainda faltariam ${esc(M(m-r-f-rn))}. Reforçar prospecção e revisar datas.</p></div>`;}).join(''):'<p class="note">Nenhum gerente com meta na seleção.</p>';
@@ -463,19 +464,21 @@ function renderPainel(){
 }
 
 /* ================= oportunidades ================= */
+// destaque na lista: ganhas em verde, encerradas não ganhas apagadas (cinza)
+const clsSt=o=>o.status===WON?' op-ganha':OPEN.has(o.status)?'':' op-perdida';
 function renderOpps(){
   const q=$('#qOpp').value.trim().toLowerCase(), st=$('#fStatus').value;
   const gsv=filtrando()?gerSel():[];
   $('#oppVisao').innerHTML=ACESSO.escopo==='marcadas'?`Oportunidades em que você é team member${ACESSO.team?`: <b>${esc(ACESSO.team)}</b>`:'. Seu usuário ainda não está ligado a um especialista; peça à administração do CRM.'}`:GER_FIXO?`Sua carteira: <b>${esc(GER_FIXO)}</b>`:!filtrando()?'Mostrando <b>todos os gerentes</b>. Para filtrar, escolha gerentes ou áreas no <a href="#painel">Painel</a>.':
     `Mostrando ${S.areas.size?`áreas <b>${esc([...S.areas].join(', '))}</b>, `:''}${gsv.length===1?'gerente':`${gsv.length} gerentes`} <b>${esc(gsv.length<=4?gsv.join(', '):gsv.slice(0,4).join(', ')+'…')}</b>. Escolha outros no <a href="#painel">Painel</a>.`;
-  let a=S.opps.filter(o=>inSelO(o)&&(st==='abertas'?OPEN.has(o.status):st==='ganhas'?o.status===WON:true));
+  let a=S.opps.filter(o=>inSelO(o)&&(st==='abertas'?OPEN.has(o.status):st==='ganhas'?o.status===WON:st==='perdidas'?(!OPEN.has(o.status)&&o.status!==WON):true));
   const tmv=$('#fTeam').value,tms=uniq([...opcoes('team'),...S.opps.flatMap(o=>o.team||[])]).sort((x,y)=>x.localeCompare(y,'pt'));
   $('#fTeam').innerHTML=opts(tms,tmv,'Todos os team members');$('#fTeam').hidden=!tms.length;if(tmv)a=a.filter(o=>(o.team||[]).includes(tmv));
   if(q)a=a.filter(o=>[o.cliente,o.titulo,o.numero,o.software,o.parceiro,o.gerente,o.origemOpp,...(o.team||[])].join(' ').toLowerCase().includes(q));
   a=[...a].sort((x,y)=>(x.fechamento||'9').localeCompare(y.fechamento||'9'));
   $('#oppCount').textContent=`${a.length} oportunidades · total ${M(sum(a,o=>o.valorTotal))} · no ano ${M(sum(a,vAno))}`;
   $('#tbOpp').innerHTML=`<thead><tr><th>Nº</th><th>Fechamento</th><th>Gerente</th><th>Cliente</th><th>Fabricante</th><th>Oportunidade</th><th>Área</th><th>Etapa</th><th class="r">Valor total</th><th class="r">Valor no ano</th><th class="r">Prob.</th></tr></thead><tbody>`+
-    a.map(o=>`<tr class="click" data-opp="${esc(o.id)}"><td><b>${esc(o.numero)}</b></td><td>${esc(mesAno(o.fechamento))}</td><td>${esc(o.gerente)}</td><td class="w"><b>${esc(o.cliente)}</b></td><td>${esc(fab(o))}</td><td class="w">${esc(o.titulo)}${(o.team||[]).length?`<div class="note">Team: ${esc(o.team.join(', '))}</div>`:''}</td><td class="w">${esc(o.area||'')}</td><td>${tagSt(o.status)} ${catTag(o)}${(n=>n?` <span class="selo s-venc" title="${esc(riscos(o).map(r=>r.l).join(' · '))}">${n} risco${n>1?'s':''}</span>`:'')(riscos(o).length)}</td><td class="r"><b>${esc(brl(o.valorTotal))}</b></td><td class="r">${esc(brl(vAno(o)))}</td><td class="r">${esc(o.probabilidade)}%</td></tr>`).join('')+'</tbody>';
+    a.map(o=>`<tr class="click${clsSt(o)}" data-opp="${esc(o.id)}"><td><b>${esc(o.numero)}</b></td><td>${esc(mesAno(o.fechamento))}</td><td>${esc(o.gerente)}</td><td class="w"><b>${esc(o.cliente)}</b></td><td>${esc(fab(o))}</td><td class="w">${esc(o.titulo)}${(o.team||[]).length?`<div class="note">Team: ${esc(o.team.join(', '))}</div>`:''}</td><td class="w">${esc(o.area||'')}</td><td>${tagSt(o.status)} ${catTag(o)}${(n=>n?` <span class="selo s-venc" title="${esc(riscos(o).map(r=>r.l).join(' · '))}">${n} risco${n>1?'s':''}</span>`:'')(riscos(o).length)}</td><td class="r"><b>${esc(brl(o.valorTotal))}</b></td><td class="r">${esc(brl(vAno(o)))}</td><td class="r">${esc(o.probabilidade)}%</td></tr>`).join('')+'</tbody>';
 }
 
 /* ================= clientes ================= */
@@ -584,8 +587,8 @@ function etapaForm(i){
 function gerInfo(nome){return S.gerCad.find(g=>g.nome===nome)||{nome,ativo:true,_novo:true};}
 function renderGerCad(){
   const lista=gerentesTodos().map(gerInfo).sort((a,b)=>(a.ativo===false)-(b.ativo===false)||a.nome.localeCompare(b.nome,'pt'));
-  const realY=g=>sum(S.fat.filter(r=>r.gerente===g&&r.mes.startsWith(S.ano)),r=>r.valor);
-  $('#tbGer').innerHTML=`<thead><tr><th>Gerente</th><th>E-mail</th><th>Área</th><th>Território</th><th>Diretor</th><th class="r">Meta</th><th class="r">Realizado ${esc(S.ano)}</th><th class="r">Opps abertas</th><th>Situação</th><th></th></tr></thead><tbody>${
+  const realY=g=>sum(S.opps.filter(o=>o.gerente===g&&o.status===WON&&(o.fechamento||'').startsWith(S.ano)),vAno);
+  $('#tbGer').innerHTML=`<thead><tr><th>Gerente</th><th>E-mail</th><th>Área</th><th>Território</th><th>Diretor</th><th class="r">Meta</th><th class="r">Resultado ${esc(S.ano)} (ganhas)</th><th class="r">Opps abertas</th><th>Situação</th><th></th></tr></thead><tbody>${
     lista.map(g=>`<tr><td class="w"><b>${esc(g.nome)}</b>${g._novo?' <span class="note">· ainda sem cadastro</span>':''}</td><td>${esc(g.email||'—')}</td><td>${esc(g.area||'—')}</td><td>${esc(g.territorio||'—')}</td><td>${esc(g.diretor||'—')}</td>
       <td class="r">${S.metas[g.nome]?esc(M(S.metas[g.nome])):'—'}</td><td class="r">${esc(M(realY(g.nome)))}</td><td class="r">${nf(S.opps.filter(o=>o.gerente===g.nome&&OPEN.has(o.status)).length)}</td>
       <td>${g.ativo===false?'<span class="tag off">Inativo</span>':'Ativo'}</td><td><button class="ico" data-ger="${esc(g.nome)}">Editar</button></td></tr>`).join('')}</tbody>`;
@@ -874,8 +877,8 @@ function linhasFc(P,D){
   const fm=P==='ano'?1:.25;
   if(kf)gerSel().filter(g=>!HIDE_GER.has(g)).forEach(g=>{const m=S.metas[g]||0;if(m)row(kf(g)).meta+=m*fm;});
   // origem não existe no faturamento: o realizado é o valor no ano das oportunidades ganhas no período
-  if(dd.ganhas)selOpps().forEach(o=>{if(o.status===WON&&inPer(o.fechamento,P))row(kfo(o)).real+=vAno(o);});
-  else selFat().forEach(r=>{if(inPer(r.mes+'-01',P))row(kfr(r)).real+=r.valor;});
+  // realizado = oportunidades ganhas com fechamento no período (serviço no ano + software no ano)
+  selOpps().forEach(o=>{if(o.status===WON&&inPer(o.fechamento,P))row(kfo(o)).real+=vAno(o);});
   selOpps().forEach(o=>{if(!OPEN.has(o.status)||!inPer(o.fechamento,P))return;const x=row(kfo(o)),v=vAno(o),c=catDe(o);
     x[c]+=v;x.aberto+=v;x.pond+=v*(Number(o.probabilidade)||0)/100;x.n++;if(c==='Commit')x.nc++;x.opps.push(o);if(riscos(o).length){x.riscos++;x.vRisco+=v;}});
   return Object.values(R).map(x=>({...x,gap:Math.max(0,x.meta-x.real),prev:x.real+x.Commit,cob:x.meta-x.real>0?x.aberto/(x.meta-x.real):null}))
@@ -929,7 +932,7 @@ function renderRelatorios(){
   const L=linhasFc(P,D),T=totalFc(linhasFc(P,'ger')),pm=x=>x.meta?Math.min(100,x/T.meta*100):0,ci=cobInfo(T);
   $('#rKpis').innerHTML=[
     ['Meta '+PER_L(P),T.meta?M(T.meta):'—',P==='ano'?'Soma das metas dos gerentes':'¼ da meta anual',100,''],
-    ['Realizado',M(T.real),T.meta?pct(T.real,T.meta)+' da meta (notas emitidas)':'Notas emitidas',pm(T.real),''],
+    ['Realizado',M(T.real),T.meta?pct(T.real,T.meta)+' da meta (ganhas)':'Oportunidades ganhas',pm(T.real),''],
     ['Commit',M(T.Commit),`${nf(T.nc)} oportunidade${T.nc===1?'':'s'} que o gerente garante`,pm(T.Commit),''],
     ['Realizado + Commit',M(T.prev),T.meta?`${pct(T.prev,T.meta)} da meta · falta ${M(Math.max(0,T.meta-T.prev))}`:'',pm(T.prev),T.meta&&T.prev<T.meta?'bad':''],
     ['Best case',M(T['Best case']),`Potencial: ${M(T.prev+T['Best case'])}${T.meta?' ('+pct(T.prev+T['Best case'],T.meta,0)+' da meta)':''}`,pm(T['Best case']),''],
@@ -1076,7 +1079,7 @@ function renderReuniao(){
   const x=linhasFc('ano','ger').find(r=>r.k===g)||{k:g,meta:S.metas[g]||0,real:0,Commit:0,'Best case':0,Pipeline:0,aberto:0,pond:0,n:0,nc:0,riscos:0,vRisco:0,gap:S.metas[g]||0,prev:0,cob:null};
   const abertas=S.acoes.filter(a=>a.gerente===g&&a.status!=='concluida').length,venc=S.acoes.filter(a=>a.gerente===g&&a.status!=='concluida'&&a.prazo&&a.prazo<TODAY_ISO).length,ci=cobInfo(x);
   $('#mTit').textContent=g?`Reunião com ${g}`:'Reunião de forecast';
-  $('#mKpis').innerHTML=[['Meta',x.meta?M(x.meta):'—',diretorDe(g)!=='Sem diretor'?'Diretor: '+diretorDe(g):'Sem diretor definido',''],['Realizado',M(x.real),x.meta?pct(x.real,x.meta)+' da meta':'faturado em '+S.ano,''],
+  $('#mKpis').innerHTML=[['Meta',x.meta?M(x.meta):'—',diretorDe(g)!=='Sem diretor'?'Diretor: '+diretorDe(g):'Sem diretor definido',''],['Realizado',M(x.real),x.meta?pct(x.real,x.meta)+' da meta':'ganho em '+S.ano,''],
     ['Realizado + Commit',M(x.prev),x.meta?`${pct(x.prev,x.meta)} da meta · Commit ${M(x.Commit)}`:`Commit ${M(x.Commit)}`,x.meta&&x.prev<x.meta?'bad':''],
     ['Best case',M(x['Best case']),`Pipeline ${M(x.Pipeline)} · ponderado ${M(x.pond)}`,''],
     ['Cobertura',ci.v,x.meta?(x.cob===null?'O realizado já cobre a meta':`Falta ${M(x.gap)} · ${ci.t}`):'Gerente sem meta',ci.c],
@@ -1467,7 +1470,7 @@ function cliDetail(id){
     <div class="actions" style="justify-content:flex-start">${S.clientes.find(x=>x.id===id)?'<button id="btnEdCli">Editar cliente</button>':''}<button class="blue" id="btnOppCli">Nova oportunidade</button></div>
     ${s.fat?'<div><h3>Faturamento por mês</h3><div id="chCli"></div></div>':''}
     <div><h3>Oportunidades (${o.length})</h3><div class="scroll"><table><thead><tr><th>Nº</th><th>Oportunidade</th><th>Etapa</th><th class="r">Valor</th><th>Fech.</th></tr></thead><tbody>
-    ${o.map(x=>`<tr class="click" data-opp="${esc(x.id)}"><td>${esc(x.numero)}</td><td class="w">${esc(x.titulo)}</td><td>${tagSt(x.status)}</td><td class="r">${esc(M(x.valorTotal))}</td><td>${esc(fmtD(x.fechamento))}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhuma oportunidade cadastrada.</td></tr>'}</tbody></table></div></div>`,d=>{
+    ${o.map(x=>`<tr class="click${clsSt(x)}" data-opp="${esc(x.id)}"><td>${esc(x.numero)}</td><td class="w">${esc(x.titulo)}</td><td>${tagSt(x.status)}</td><td class="r">${esc(M(x.valorTotal))}</td><td>${esc(fmtD(x.fechamento))}</td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhuma oportunidade cadastrada.</td></tr>'}</tbody></table></div></div>`,d=>{
       if(s.fat)vbars(d.querySelector('#chCli'),MES.slice(0,11).map((m,i)=>({l:m,v:sum(f.filter(r=>r.mes===`${S.ano}-${String(i+1).padStart(2,'0')}`),r=>r.valor)})),{h:210,label:'Faturamento do cliente'});
       d.querySelector('#btnEdCli')?.addEventListener('click',()=>cliForm(S.clientes.find(x=>x.id===id)));
       d.querySelector('#btnOppCli').addEventListener('click',()=>oppForm(null,c.nome));});
